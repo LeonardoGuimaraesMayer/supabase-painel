@@ -95,7 +95,9 @@ def uso_org(token):
             with urllib.request.urlopen(req, timeout=30) as r:
                 usos = json.loads(r.read()).get("usages", [])
         except Exception as e:
-            linhas.append((org["name"], None, None, str(e)[:60]))
+            dica = ("egress/funções/realtime: só no site (supabase.com/dashboard/org/"
+                    f"{org['slug']}/usage)") if getattr(e, "code", 0) in (401, 403) else str(e)[:60]
+            linhas.append((org["name"], None, None, dica))
             continue
         for u in usos:
             livre = u.get("pricing_free_units") or 0

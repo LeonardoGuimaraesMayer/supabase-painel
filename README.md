@@ -19,7 +19,7 @@ Você também pode passar o token pela variável de ambiente `SUPABASE_ACCESS_TO
 
 ## Limitações
 
-- O card "Plano Free" (egress, Edge Functions, Realtime etc.) usa a mesma API interna do dashboard do Supabase. Ela não é documentada e pode mudar.
+- Egress, Edge Functions e Realtime não aparecem: a API do Supabase não libera esses números para tokens pessoais. O painel mostra o link da página Usage.
 - O painel avisa (título com ⚠, rodapé vermelho e um bip) quando qualquer item passa de 80%.
 - Projetos pausados aparecem sem números.
 
