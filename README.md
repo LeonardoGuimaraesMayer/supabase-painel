@@ -1,4 +1,4 @@
-# Supabase Painel
+﻿# Supabase Painel
 
 Janela pequena para Windows, sempre por cima das outras, que mostra o uso de cada projeto Supabase comparado com o limite do plano Free:
 
@@ -19,7 +19,8 @@ Você também pode passar o token pela variável de ambiente `SUPABASE_ACCESS_TO
 
 ## Limitações
 
-- Egress (tráfego de saída) não aparece, porque a API pública não informa esse número.
+- O card "Plano Free" (egress, Edge Functions, Realtime etc.) usa a mesma API interna do dashboard do Supabase. Ela não é documentada e pode mudar.
+- O painel avisa (título com ⚠, rodapé vermelho e um bip) quando qualquer item passa de 80%.
 - Projetos pausados aparecem sem números.
 
 ## Licença

@@ -74,7 +74,29 @@ def coletar(token):
             except Exception as e:
                 item["erro"] = str(e)[:80]
         saida.append(item)
-    return saida
+    return saida, uso_org(token)
+
+
+def uso_org(token):
+    """Uso do plano inteiro (egress, funções, realtime...), igual a página Usage do site.
+    shortcut: usa a API /platform (a mesma do dashboard, não documentada); se mudar, o card some."""
+    linhas = []
+    for org in chamar(token, "GET", "/organizations"):
+        try:
+            req = urllib.request.Request(
+                API.replace("/v1", "/platform") + f"/organizations/{org['slug']}/usage",
+                headers={"Authorization": f"Bearer {token}", "User-Agent": "supabase-painel"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                usos = json.loads(r.read()).get("usages", [])
+        except Exception as e:
+            linhas.append((org["name"], None, None, str(e)[:60]))
+            continue
+        for u in usos:
+            livre = u.get("pricing_free_units") or 0
+            if livre and u.get("available_in_plan", True):
+                nome = u["metric"].replace("_", " ").lower().capitalize()
+                linhas.append((nome, float(u.get("usage") or 0), float(livre), org["name"]))
+    return linhas
 
 
 class Painel(tk.Tk):
@@ -99,42 +121,63 @@ class Painel(tk.Tk):
 
     def _buscar(self):
         try:
-            dados, erro = coletar(self.token), None
+            (dados, org), erro = coletar(self.token), None
         except Exception as e:
-            dados, erro = [], str(e)
-        self.after(0, self._mostrar, dados, erro)
+            dados, org, erro = [], [], str(e)
+        self.after(0, self._mostrar, dados, org, erro)
 
-    def _mostrar(self, dados, erro):
+    def _mostrar(self, dados, org, erro):
         for w in self.corpo.winfo_children():
             w.destroy()
         if erro:
             tk.Label(self.corpo, text=f"Erro: {erro}\nToken inválido? Apague {CONFIG}",
                      fg="#ef4444", bg=BG, justify="left").pack()
+        self.pior = 0.0
+        if org:
+            card = self._card("Plano Free · uso do mês")
+            for nome, v, lim, extra in org:
+                if v is None:
+                    tk.Label(card, text=f"{nome}: {extra}", fg="#9ca3af", bg=CARD,
+                             font=("Segoe UI", 8)).pack(anchor="w")
+                else:
+                    self._barra(card, nome[:18], porcento(v, lim), f"{v:,.2f} / {lim:,.0f}")
         for p in dados:
-            card = tk.Frame(self.corpo, bg=CARD, padx=10, pady=6, highlightthickness=1,
-                            highlightbackground="#252833")
-            card.pack(fill="x", pady=4)
-            tk.Label(card, text=f"{p['nome']}  ·  {p['status']}", fg="#f3f4f6", bg=CARD,
-                     font=("Segoe UI", 10, "bold")).pack(anchor="w")
+            card = self._card(f"{p['nome']}  ·  {p['status']}")
             if p["erro"] or "banco" not in p:
                 tk.Label(card, text=p["erro"] or "pausado / sem dados", fg="#9ca3af",
                          bg=CARD, font=("Segoe UI", 8)).pack(anchor="w")
                 continue
             for chave, rotulo in (("banco", "Banco"), ("storage", "Storage"), ("mau", "Usuários/mês")):
                 v, lim = int(p[chave]), LIMITES[chave]
-                pct = porcento(v, lim)
                 txt = f"{v} / {lim}" if chave == "mau" else f"{tamanho(v)} / {tamanho(lim)}"
-                linha = tk.Frame(card, bg=CARD)
-                linha.pack(anchor="w", fill="x")
-                tk.Label(linha, text=f"{rotulo:<13}", width=12, anchor="w", fg="#9ca3af", bg=CARD,
-                         font=("Consolas", 9)).pack(side="left")
-                barra = tk.Canvas(linha, width=120, height=10, bg="#252833", highlightthickness=0)
-                barra.create_rectangle(0, 0, 1.2 * pct, 10, fill=cor(pct), width=0)
-                barra.pack(side="left", padx=4)
-                tk.Label(linha, text=f"{pct:4.0f}%  {txt}", fg="#f3f4f6", bg=CARD,
-                         font=("Consolas", 9)).pack(side="left")
+                self._barra(card, rotulo, porcento(v, lim), txt)
         import time
-        self.rodape.config(text=f"atualizado {time.strftime('%H:%M')}  ·  F5 atualiza")
+        alerta = "⚠ PERTO DO LIMITE FREE  ·  " if self.pior >= 80 else ""
+        self.title(("⚠ " if alerta else "") + "Supabase")
+        self.rodape.config(text=f"{alerta}atualizado {time.strftime('%H:%M')}  ·  F5 atualiza",
+                           fg="#ef4444" if alerta else "#888")
+        if alerta:
+            self.bell()
+
+    def _card(self, titulo):
+        card = tk.Frame(self.corpo, bg=CARD, padx=10, pady=6, highlightthickness=1,
+                        highlightbackground="#252833")
+        card.pack(fill="x", pady=4)
+        tk.Label(card, text=titulo, fg="#f3f4f6", bg=CARD,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        return card
+
+    def _barra(self, card, rotulo, pct, txt):
+        self.pior = max(self.pior, pct)
+        linha = tk.Frame(card, bg=CARD)
+        linha.pack(anchor="w", fill="x")
+        tk.Label(linha, text=f"{rotulo:<13}", width=18, anchor="w", fg="#9ca3af", bg=CARD,
+                 font=("Consolas", 9)).pack(side="left")
+        barra = tk.Canvas(linha, width=120, height=10, bg="#252833", highlightthickness=0)
+        barra.create_rectangle(0, 0, 1.2 * pct, 10, fill=cor(pct), width=0)
+        barra.pack(side="left", padx=4)
+        tk.Label(linha, text=f"{pct:4.0f}%  {txt}", fg="#f3f4f6", bg=CARD,
+                 font=("Consolas", 9)).pack(side="left")
 
 
 def main():
