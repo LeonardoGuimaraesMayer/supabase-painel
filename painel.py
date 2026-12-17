@@ -81,7 +81,13 @@ def uso_org(token):
     """Uso do plano inteiro (egress, funções, realtime...), igual a página Usage do site.
     shortcut: usa a API /platform (a mesma do dashboard, não documentada); se mudar, o card some."""
     linhas = []
-    for org in chamar(token, "GET", "/organizations"):
+    try:
+        orgs = chamar(token, "GET", "/organizations")
+    except Exception as e:
+        corpo = e.read().decode(errors="ignore") if hasattr(e, "read") else ""
+        dica = "token sem permissão organizations_read" if "organizations_read" in corpo else str(e)[:60]
+        return [("Plano", None, None, dica)]
+    for org in orgs:
         try:
             req = urllib.request.Request(
                 API.replace("/v1", "/platform") + f"/organizations/{org['slug']}/usage",
